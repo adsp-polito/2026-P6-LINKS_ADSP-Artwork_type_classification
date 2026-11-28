@@ -1,5 +1,5 @@
 """
-Single-image latency: time from the image to the predicted type label, on gpu and on cpu.
+Single-image latency: time from the image to the predicted type label, on gpu (kaggle) or on cpu (local pc).
 """
 import argparse
 import io
@@ -20,13 +20,13 @@ from PIL import Image
 from src.data import build_transform
 from src.training import ArtworkClassifier
 
-DEVICES = ["cuda", "cpu"] if torch.cuda.is_available() else ["cpu"]
 USE_AMP = True
 NUM_IMAGES = 500
 NUM_WARMUP = 20
 STAGES = ["load", "preprocess", "inference", "total"]
 WANDB_STAGES = ["inference", "total"] #log only inference and total latency to wandb
 WANDB_STATS = ["median"] #log only median latency to wandb
+SECTIONS = {"cuda": "latency_cuda", "cpu": "latency_cpu_local"}
 
 
 def cpu_name():
@@ -36,6 +36,10 @@ def cpu_name():
         for line in cpuinfo.read_text().splitlines():
             if line.startswith("model name"):
                 return line.split(":", 1)[1].strip()
+    if platform.system() == "Windows":
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+        return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
     return platform.processor() or "unknown cpu"
 
 
@@ -87,13 +91,12 @@ def measure(model, transform, images, device):
     return {**info, "amp": amp, "num_images": n, "ms": summary}
 
 
-def log_to_wandb(results, json_path, project, entity, run_name):
-    """Log latency results to wandb: only the times, device info is in latency.json"""
+def log_to_wandb(result, device, json_path, project, entity, run_name):
+    """Log latency results to wandb: only the times, device info is in the latency json file."""
     summary = {}
-    for device, r in results.items():
-        for stage in WANDB_STAGES:
-            for stat in WANDB_STATS:
-                summary[f"latency_{device}/{stage}_{stat}_ms"] = r["ms"][stage][stat]
+    for stage in WANDB_STAGES:
+        for stat in WANDB_STATS:
+            summary[f"{SECTIONS[device]}/{stage}_{stat}_ms"] = result["ms"][stage][stat]
     run = wandb.init(project=project, entity=entity, id=run_name, resume="must")
     # log (not only summary): one value per run in the history, so wandb draws the bar chart panels by itself
     run.log(summary)
@@ -106,13 +109,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True, help="training config")
     parser.add_argument("--ckpt", default="best", choices=["best", "last"])
-    parser.add_argument("--no_wandb", action="store_true", help="only save latency.json")
+    parser.add_argument("--no_wandb", action="store_true", help="only save the latency json file")
+    parser.add_argument("--device", required=True, choices=["cuda", "cpu"], help="cuda on kaggle, cpu on the local pc")
+    parser.add_argument("--data_root", default=None, help="override data.data_root of the config (e.g. local dataset)")
+    parser.add_argument("--ckpt_path", default=None, help="override the checkpoint path (e.g. downloaded from wandb)")
     args = parser.parse_args()
     config = yaml.safe_load(Path(args.config).read_text())
+    if args.data_root:
+        config["data"]["data_root"] = args.data_root
 
     run_name = config["run_name"]
     run_folder = Path(config.get("out_dir", "runs")) / run_name
-    checkpoint = run_folder / "checkpoints" / f"{args.ckpt}.ckpt"
+    checkpoint = Path(args.ckpt_path) if args.ckpt_path else run_folder / "checkpoints" / f"{args.ckpt}.ckpt"
 
     model = ArtworkClassifier.load_from_checkpoint(checkpoint, map_location="cpu", pretrained=False).eval()
     hp = model.hparams
@@ -126,15 +134,16 @@ def main():
     images = [(Path(config["data"]["data_root"]) / p).read_bytes() for p in test["images_path"]]
 
     print(f"{run_name} ({args.ckpt}.ckpt) | {hp.model_name} | img_size {hp.img_size}")
-    results = {d: measure(model, transform, images, d) for d in DEVICES}
+    result = measure(model, transform, images, args.device)
 
-    out = run_folder / "latency.json"
+    out = run_folder / f"{SECTIONS[args.device]}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"model_name": hp.model_name, "img_size": hp.img_size, "checkpoint": args.ckpt,
-                               **results}, indent=2))
+                               args.device: result}, indent=2))
     print(f"\nsaved {out}")
 
     if config.get("wandb_project") and not args.no_wandb:
-        log_to_wandb(results, out, config["wandb_project"], config.get("wandb_entity"), run_name)
+        log_to_wandb(result, args.device, out, config["wandb_project"], config.get("wandb_entity"), run_name)
 
 
 if __name__ == "__main__":
