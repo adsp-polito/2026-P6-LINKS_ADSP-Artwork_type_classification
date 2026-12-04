@@ -1,0 +1,29 @@
+seed_everything: 42
+run_name: siglip2b_7classes_cleaned_256
+out_dir: runs
+wandb_project: artwork-type-classification
+wandb_entity: ADSP-project
+
+trainer:
+  max_epochs: 20
+  accelerator: gpu
+  devices: 1
+  precision: 16-mixed
+
+model:
+  model_name: vit_base_patch16_siglip_256.v2_webli
+  pretrained: true
+  freeze_backbone: false
+  lr_backbone: 1.0e-5
+  lr_head: 1.0e-3
+  warmup_epochs: 1 
+  cosine_decay: false
+  loss: cross_entropy
+data:
+  splits: data/split7_cleaned.csv
+  data_root: /kaggle/input/datasets/fabiostradiotti/artkb-dataset
+  img_size: 256
+  batch_size: 64
+  cache_features: false
+  augmentation: false
+  oversampling: false
