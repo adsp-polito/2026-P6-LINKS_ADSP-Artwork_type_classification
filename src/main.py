@@ -18,6 +18,7 @@ class CLI(LightningCLI):
         parser.link_arguments("model.model_name", "data.model_name")
         parser.link_arguments("data.img_size", "model.img_size")
         parser.link_arguments("data.classes", "model.classes", apply_on="instantiate")
+        parser.link_arguments("data.class_counts", "model.class_counts", apply_on="instantiate")
 
     def before_instantiate_classes(self):
         #check that exists checkpoint path for validate/test

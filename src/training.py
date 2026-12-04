@@ -1,13 +1,14 @@
 import json
 import math
 from pathlib import Path
+from typing import Optional
 
 import lightning
 import torch
 from lightning.pytorch.callbacks import LearningRateMonitor
 from lightning.pytorch.loggers import WandbLogger
-from torch import nn
 
+from src.losses import build_criterion
 from src.metrics import compute_metrics, plot_confusion_matrix
 from src.models import build_network, split_parameters
 
@@ -39,12 +40,18 @@ class ArtworkClassifier(lightning.LightningModule):
         warmup_epochs: float = 0.0,
         cosine_decay: bool = False,
         label_smoothing: float = 0.0,
+        loss: str = "cross_entropy",
+        class_counts: Optional[list[int]] = None,
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
         self.classes = classes
         self.network = build_network(model_name, len(classes), img_size, pretrained)
-        self.criterion = nn.CrossEntropyLoss(label_smoothing=label_smoothing)
+        self.criterion = build_criterion(loss, class_counts, label_smoothing)
+        if loss == "cb_focal":
+            # Cui et al. Sec. 5.2: sigmoid losses start from bias b = -log((1 - pi) / pi) with pi = 1 / C
+            prior = 1 / len(classes)
+            torch.nn.init.constant_(self.network.get_classifier().bias, -math.log((1 - prior) / prior))
 
         if freeze_backbone:
             backbone, _ = split_parameters(self.network)
@@ -57,7 +64,7 @@ class ArtworkClassifier(lightning.LightningModule):
 
     def forward(self, x):
         if x.dim() == 2:
-            # precomputed features (data.cache_features): only the head runs
+            # precomputed features (data.cache_features)
             if not self.hparams.freeze_backbone:
                 raise ValueError("data.cache_features needs model.freeze_backbone: true")
             return self.network.get_classifier()(x)
@@ -66,6 +73,11 @@ class ArtworkClassifier(lightning.LightningModule):
     def configure_optimizers(self):
         backbone, head = split_parameters(self.network)
         groups = [{"params": head, "lr": self.hparams.lr_head}]
+        if self.hparams.loss == "cb_focal":
+            # Cui et al. Sec. 5.2: no weight decay on the classifier bias
+            bias = self.network.get_classifier().bias
+            groups = [{"params": [p for p in head if p is not bias], "lr": self.hparams.lr_head},
+                      {"params": [bias], "lr": self.hparams.lr_head, "weight_decay": 0.0}]
         if not self.hparams.freeze_backbone:
             groups.insert(0, {"params": backbone, "lr": self.hparams.lr_backbone})
         optimizer = torch.optim.AdamW(groups, weight_decay=self.hparams.weight_decay)

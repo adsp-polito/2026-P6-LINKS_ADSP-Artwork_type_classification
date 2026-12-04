@@ -112,6 +112,9 @@ class ArtworkDataModule(lightning.LightningDataModule):
             self.paths[split] = rows[path_col].tolist()
             self.labels[split] = rows[label_col].map(class_id).tolist()
 
+        # label distribution the loss sees after oversampling
+        self.class_counts = [self.labels["train"].count(i) for i in range(len(self.classes))]
+
         cfg = timm.get_pretrained_cfg(model_name)
         self.transform = build_transform(img_size, cfg.mean, cfg.std)
         self.train_transform = build_transform(img_size, cfg.mean, cfg.std, augmentation)
