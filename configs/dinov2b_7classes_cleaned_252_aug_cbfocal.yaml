@@ -1,5 +1,5 @@
 seed_everything: 42
-run_name: siglip2b_7classes_cleaned_256
+run_name: dinov2b_7classes_cleaned_252_aug_cbfocal
 out_dir: runs
 wandb_project: artwork-type-classification
 wandb_entity: ADSP-project
@@ -11,19 +11,20 @@ trainer:
   precision: 16-mixed
 
 model:
-  model_name: vit_base_patch16_siglip_256.v2_webli
+  model_name: vit_base_patch14_reg4_dinov2.lvd142m
   pretrained: true
   freeze_backbone: false
   lr_backbone: 1.0e-5
   lr_head: 1.0e-3
-  warmup_epochs: 1 
-  cosine_decay: false
-  loss: cross_entropy
+  weight_decay: 0.05
+  warmup_epochs: 1
+  cosine_decay: true
+  loss: cb_focal
 data:
   splits: data/split7_cleaned.csv
   data_root: /kaggle/input/datasets/fabiostradiotti/artkb-dataset
-  img_size: 256
+  img_size: 252
   batch_size: 64
   cache_features: false
-  augmentation: false
+  augmentation: true
   oversampling: false
