@@ -4,12 +4,23 @@ import torch.nn.functional as F
 from torch import nn
 
 
-class LogitAdjustedLoss(nn.Module):
-    """Logit-adjusted cross-entropy (Menon et al., 2021, "Long-tail learning via logit adjustment").
+class WeightedCrossEntropyLoss(nn.Module):
+    """Cross-entropy where each class is weighted by 1 / sqrt(n_c), so rare classes count more."""
+    POWER = 0.5
 
-    Training minimises CROSS_ENTROPY(logits + tau * log(prior), y): rare classes get a larger margin.
-    Predictions use the raw logits, so nothing changes at inference.
-    """
+    def __init__(self, class_counts: list[int], label_smoothing: float = 0.0) -> None:
+        super().__init__()
+        counts = torch.tensor(class_counts, dtype=torch.float)
+        self.class_weights = counts.pow(-self.POWER)
+        self.label_smoothing = label_smoothing
+
+    def forward(self, logits, target):
+        weight = self.class_weights.to(logits.device)
+        return F.cross_entropy(logits, target, weight=weight, label_smoothing=self.label_smoothing)
+
+
+class LogitAdjustedLoss(nn.Module):
+    """Cross-entropy on logits + tau * log(prior), so rare classes get a larger margin (Menon et al., 2021)."""
     # tau = 1: the paper's default
     TAU = 1.0
 
@@ -25,13 +36,7 @@ class LogitAdjustedLoss(nn.Module):
 
 
 class ClassBalancedFocalLoss(nn.Module):
-    """Class-balanced focal loss, Eq. (13) of Cui et al. (CVPR 2019), "Class-Balanced Loss Based on
-    Effective Number of Samples".
-
-    Sigmoid focal loss on one-hot labels (sum over all classes), every example weighted by
-    (1 - beta) / (1 - beta^n_y) = 1 / effective number of samples of its class (Eq. 6),
-    with the weights normalised to sum to the number of classes. Predictions use the raw logits.
-    """
+    """Sigmoid focal loss where each class is weighted by 1 / effective number of samples (Cui et al., 2019)."""
     BETA = 0.999
     GAMMA = 0.5
 
@@ -43,7 +48,6 @@ class ClassBalancedFocalLoss(nn.Module):
         self.class_weights = weights
 
     def forward(self, logits, target):
-        # fp32 since under 16-mixed the logits may be fp16
         logits = logits.float()
         labels = F.one_hot(target, logits.size(1)).float()
         bce = F.binary_cross_entropy_with_logits(logits, labels, reduction="none")
@@ -59,6 +63,10 @@ def build_criterion(
 ) -> nn.Module:
     if name == "cross_entropy":
         return nn.CrossEntropyLoss(label_smoothing=label_smoothing)
+    if name == "weighted_ce":
+        if class_counts is None:
+            raise ValueError("weighted_ce loss needs the training class counts")
+        return WeightedCrossEntropyLoss(class_counts, label_smoothing)
     if name == "logit_adjusted":
         if class_counts is None:
             raise ValueError("logit_adjusted loss needs the training class counts")
@@ -69,4 +77,4 @@ def build_criterion(
         if label_smoothing > 0:
             raise ValueError("cb_focal loss does not support label_smoothing")
         return ClassBalancedFocalLoss(class_counts)
-    raise ValueError(f"unknown loss '{name}', choose from: cross_entropy, logit_adjusted, cb_focal")
+    raise ValueError(f"unknown loss '{name}', choose from: cross_entropy, weighted_ce, logit_adjusted, cb_focal")
