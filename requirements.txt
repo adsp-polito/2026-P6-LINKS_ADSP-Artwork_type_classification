@@ -4,9 +4,12 @@ lightning
 jsonargparse[signatures]
 timm
 wandb
+numpy
 scikit-learn
 matplotlib
 pandas
 pillow
 transformers>=4.57
 accelerate
+onnx
+onnxruntime

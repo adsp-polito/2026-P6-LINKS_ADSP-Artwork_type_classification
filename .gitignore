@@ -3,3 +3,4 @@ wandb/
 runs/
 features/
 data/artefacts.csv
+demo/
