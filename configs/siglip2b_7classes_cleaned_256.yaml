@@ -1,5 +1,5 @@
 seed_everything: 42
-run_name: siglip2b_7classes_cleaned_256_v2
+run_name: siglip2b_7classes_cleaned_256_v2  # id of the existing wandb run, kept with v2
 out_dir: runs
 wandb_project: artwork-type-classification
 wandb_entity: ADSP-project
