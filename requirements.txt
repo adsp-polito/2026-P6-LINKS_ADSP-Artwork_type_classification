@@ -13,3 +13,5 @@ transformers>=4.57
 accelerate
 onnx
 onnxruntime
+tqdm
+pyyaml
