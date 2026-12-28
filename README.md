@@ -87,7 +87,7 @@ The final model is `siglip2b_7classes_cleaned_256` (SigLIP 2-B, fully fine-tuned
 
 #### ONNX export
 
-As an additional step, the final model can be exported to ONNX, to run it without PyTorch. With `--quantize`, the script also writes a version with dynamic INT8 quantization.
+We also exported the final model to ONNX, to run it without PyTorch. The INT8 version (`--quantize` option) is smaller and faster on CPU, with almost the same macro-F1.
 
 | Version | Test macro-F1 | File size | CPU (ms) |
 |---|---:|---:|---:|
