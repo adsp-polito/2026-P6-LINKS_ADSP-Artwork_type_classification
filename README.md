@@ -72,7 +72,7 @@ The results of all the experiments are in [configs/README.md](configs/README.md#
 
 ### Final model
 
-The final model is `siglip2b_7classes_cleaned_256` (SigLIP 2-B, fully fine-tuned): test macro-F1 **0.939**.
+The final model is `siglip2b_7classes_cleaned_256` (SigLIP 2-B, fully fine-tuned): test macro-F1 **0.939**, latency **13 ms** on GPU and **210 ms** on CPU.
 
 | Class | Test F1 | Test images |
 |---|---:|---:|
@@ -90,10 +90,8 @@ As an additional step, the final model can be exported to ONNX, to run it withou
 
 | Version | Test macro-F1 | File size | CPU (ms) |
 |---|---:|---:|---:|
-| ONNX | 0.939 | 372 MB | 162 |
-| ONNX INT8 | 0.936 | 102 MB | 125 |
-
-CPU latency is measured with ONNX Runtime, so it is not directly comparable with the backbone table in [Results](#results), measured with PyTorch.
+| ONNX | 0.939 | 372 MB | 134 |
+| ONNX INT8 | 0.936 | 102 MB | 102 |
 
 ## Team
 
