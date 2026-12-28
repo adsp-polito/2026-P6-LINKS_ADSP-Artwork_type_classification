@@ -56,13 +56,14 @@ To rebuild the split from the original dataset, see [data/README.md](data/README
 
 The main metric is the **macro-F1**: Painting and Buildings are about 98% of the images, so the accuracy says little about the rare classes. The test split has 29,118 images.
 
-For each backbone, the run with the best macro-F1 on the test split:
+For each backbone, the run with the best macro-F1 on the test split (for SwinV2-B, one for each image size):
 
 | Backbone | Config | Test macro-F1 | GPU (ms) | CPU (ms) |
 |---|---|---:|---:|---:|
 | ResNet-50 | `resnet50_head_7classes_cleaned_os` | 0.866 | 11 | 69 |
 | EfficientNet-B4 | `efficientnetb4_head_7classes_cleaned_448` | 0.892 | 29 | 231 |
-| SwinV2-B | `swinv2b_head_7classes_cleaned_384` | 0.910 | 73 | 1349 |
+| SwinV2-B (256 px) | `swinv2b_head_7classes_cleaned_256_aug_cbfocal` | 0.905 | 33 | 324 |
+| SwinV2-B (384 px) | `swinv2b_head_7classes_cleaned_384` | 0.910 | 73 | 1349 |
 | DINOv2-B | `dinov2b_7classes_cleaned_252_aug_cbfocal` | 0.921 | 12 | 266 |
 | SigLIP 2-B | `siglip2b_7classes_cleaned_256` | 0.939 | 13 | 210 |
 
@@ -72,7 +73,7 @@ The results of all the experiments are in [configs/README.md](configs/README.md#
 
 ### Final model
 
-The final model is `siglip2b_7classes_cleaned_256` (SigLIP 2-B, fully fine-tuned): test macro-F1 **0.939**, latency **13 ms** on GPU and **210 ms** on CPU.
+The final model is `siglip2b_7classes_cleaned_256` (SigLIP 2-B, fully fine-tuned): test macro-F1 **0.939**, latency **13 ms** on GPU and **210 ms** on CPU. Download: [PyTorch checkpoint](https://drive.google.com/file/d/1V8xKqnMHw735F6pX3-OvtO3LuKimO43O/view?usp=sharing) (1.1 GB).
 
 | Class | Test F1 | Test images |
 |---|---:|---:|
@@ -86,12 +87,12 @@ The final model is `siglip2b_7classes_cleaned_256` (SigLIP 2-B, fully fine-tuned
 
 #### ONNX export
 
-As an additional step, the final model can be exported to ONNX, to run it without PyTorch. With `--quantize`, the script also writes a version with dynamic INT8 quantization, meant for CPU (one layer is kept in fp32 to limit the error):
+As an additional step, the final model can be exported to ONNX, to run it without PyTorch. With `--quantize`, the script also writes a version with dynamic INT8 quantization.
 
 | Version | Test macro-F1 | File size | CPU (ms) |
 |---|---:|---:|---:|
-| ONNX | 0.939 | 372 MB | 134 |
-| ONNX INT8 | 0.936 | 102 MB | 102 |
+| [ONNX fp32](https://drive.google.com/file/d/1s3rvI5-RsaYcJZ3H0QmwMN7VCSvfXXtU/view?usp=sharing) | 0.939 | 372 MB | 134 |
+| [ONNX INT8](https://drive.google.com/file/d/1EE4PLPQyNlY2-fhcq9LW2avM4eZvM3Fj/view?usp=sharing) | 0.936 | 102 MB | 102 |
 
 ## Team
 
