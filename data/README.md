@@ -44,9 +44,6 @@ Copy `artefacts.csv` from the original dataset into this folder, then run from t
 
 ```bash
 python scripts/make_splits.py data/artefacts.csv data/class_mapping.csv \
-    --version 7_cleaned \
     --exclude-txt data/cleaning/excluded_artefacts_md5.txt \
     --corrections-csv data/cleaning/qwen_checked_Buildings.csv data/cleaning/qwen_checked_Painting.csv data/cleaning/qwen_checked_Clothing_Documents_Instruments_Medals_Mosaics.csv
 ```
-
-Without `--version`, the script also writes the two splits before label cleaning, which are not used for training: `split_24.csv` (24 original classes) and `split7.csv` (7 classes).
