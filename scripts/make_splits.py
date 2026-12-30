@@ -2,8 +2,8 @@
 
 Pipeline:
 1. Remove duplicate/excluded artefacts listed in .txt files (--exclude-txt).
-2. Stratified split (70/10/20) on the 24 original classes (artefact-level) -> split_24.csv.
-3. Map 24 classes -> 7 classes using class_mapping.csv -> split7.csv.
+2. Stratified split (70/10/20) on the 24 original classes (artefact-level).
+3. Map 24 classes -> 7 classes using class_mapping.csv.
 4. Remove single images predicted as 'Other' from .csv files (--corrections-csv).
 5. Relabel artefacts with unanimous non-'Other' predictions from .csv files
    (drop artefacts with conflicting/invalid predictions or 0 remaining images).
@@ -261,7 +261,7 @@ def expand_and_format(df: pd.DataFrame, label_col: str) -> pd.DataFrame:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate split_24.csv, split7.csv, and split7_cleaned.csv from artefacts.csv."
+        description="Generate a cleaned 7-class train/val/test split from artefacts.csv."
     )
     parser.add_argument(
         "artefacts",
@@ -281,24 +281,18 @@ def main():
         help="Output directory for the generated CSV (default: data)",
     )
     parser.add_argument(
-        "--version",
-        choices=["all", "24", "7", "7_cleaned"],
-        default="all",
-        help="Which split file(s) to save (default: all)",
-    )
-    parser.add_argument(
         "--exclude-txt",
         type=Path,
         nargs="*",
         default=[Path("data/cleaning/excluded_artefacts_md5.txt")],
-        help="One or more .txt files with artefact Q-codes to exclude first in --version 7",
+        help="One or more .txt files with artefact Q-codes to exclude",
     )
     parser.add_argument(
         "--corrections-csv",
         type=Path,
         nargs="*",
         default=[],
-        help="One or more .csv files (image,artefact,label,predicted) to remove 'Other' images and relabel/drop artefacts in --version 7",
+        help="One or more .csv files (image,artefact,label,predicted) used for cleaning and relabeling",
     )
     parser.add_argument(
         "--seed",
@@ -340,67 +334,36 @@ def main():
         f"{len(args.exclude_txt)} .txt file(s)"
     )
 
-
-
     df_split = stratified_split_artefacts(df_dedup, stratify_col="type_label", seed=args.seed)
-
-    if args.version in ("all", "24"):
-        # ---------------------------------------------------------------------
-        # Version 1: Original 24 classes, no exclusions, no taxonomy grouping
-        # ---------------------------------------------------------------------
-        split_24 = expand_and_format(df_split, label_col="type_label")
-        out_24_path = args.out_dir / "split_24.csv"
-        split_24.to_csv(out_24_path, index=False)
-
-        print(f"Saved {out_24_path}: {len(split_24)} images across {split_24['label'].nunique()} classes")
-        print(split_24["split"].value_counts().to_string())
-        print("\n" + split_24["label"].value_counts().to_string())
-        print("\n" + pd.crosstab(split_24["label"], split_24["split"]).to_string())
 
     # Map 24 classes -> 7 classes and save split7.csv
     df_split["grouped_label"] = df_split["type_label"].replace(to_new_label)
 
-    if args.version in ("all", "7"):
-        split_7 = expand_and_format(df_split, label_col="grouped_label")
-        out_7_path = args.out_dir / "split7.csv"
-        split_7.to_csv(out_7_path, index=False)
-
-        print(f"Saved {out_7_path}: {len(split_7)} images across {split_7['label'].nunique()} classes")
-        print(split_7["split"].value_counts().to_string())
-        print("\n" + split_7["label"].value_counts().to_string())
-        print("\n" + pd.crosstab(split_7["label"], split_7["split"]).to_string())
-        print("\n" + (pd.crosstab(split_7["label"], split_7["split"], normalize="index") * 100).round(2).to_string())
-
     # Remove 'Other' -> Relabel from Qwen CSV -> split7_cleaned.csv
-    if args.version in ("all", "7_cleaned"):
-        corrections_df = load_corrections_csv(args.corrections_csv)
-
-        df_clean = remove_other_images(df_split, corrections_df)
-
-        df_clean = relabel_from_predictions(
+    corrections_df = load_corrections_csv(args.corrections_csv)
+    df_clean = remove_other_images(df_split, corrections_df)
+    df_clean = relabel_from_predictions(
             df_clean,
             corrections_df,
             label_col="grouped_label",
             valid_labels=valid_labels,
             to_new_label=to_new_label,
         )
+    # Drop artefacts left with 0 images after removing 'Other'
+    df_clean = df_clean[df_clean["images_path"].str.strip() != ""].copy()
 
-        # Drop artefacts left with 0 images after removing 'Other'
-        df_clean = df_clean[df_clean["images_path"].str.strip() != ""].copy()
+    split_7_cleaned = expand_and_format(df_clean, label_col="grouped_label")
+    out_path = args.out_dir / "split7_cleaned.csv"
+    split_7_cleaned.to_csv(out_path, index=False)
 
-        # Step 6: Save split7_cleaned.csv
-        split_7_cleaned = expand_and_format(df_clean, label_col="grouped_label")
-        out_7_cleaned_path = args.out_dir / "split7_cleaned.csv"
-        split_7_cleaned.to_csv(out_7_cleaned_path, index=False)
-
-        print(
-            f"Saved {out_7_cleaned_path}: {len(split_7_cleaned)} images "
-            f"across {split_7_cleaned['label'].nunique()} classes"
-        )
-        print(split_7_cleaned["split"].value_counts().to_string())
-        print("\n" + split_7_cleaned["label"].value_counts().to_string())
-        print("\n" + pd.crosstab(split_7_cleaned["label"], split_7_cleaned["split"]).to_string())
-        print("\n" + (pd.crosstab(split_7_cleaned["label"], split_7_cleaned["split"], normalize="index") * 100).round(2).to_string())
+    print(
+        f"Saved {out_path}: {len(split_7_cleaned)} images "
+        f"across {split_7_cleaned['label'].nunique()} classes"
+    )
+    print(split_7_cleaned["split"].value_counts().to_string())
+    print("\n" + split_7_cleaned["label"].value_counts().to_string())
+    print("\n" + pd.crosstab(split_7_cleaned["label"], split_7_cleaned["split"]).to_string())
+    print("\n" + (pd.crosstab(split_7_cleaned["label"], split_7_cleaned["split"], normalize="index") * 100).round(2).to_string())
 
 if __name__ == "__main__":
     main()
